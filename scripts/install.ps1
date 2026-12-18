@@ -7,7 +7,7 @@
   Compativel com Windows PowerShell 5.1 e PowerShell 7.
 .EXAMPLE
   $env:GITHUB_TOKEN = '...'; .\install.ps1
-  .\install.ps1 -Version v1.0.7 -Desktop
+  .\install.ps1 -Version v1.0.8 -NoDesktop
   .\install.ps1 -Uninstall
 #>
 [CmdletBinding()]
@@ -15,7 +15,8 @@ param(
   [string]$Repo = $(if ($env:CONSOLE_TI_REPO) { $env:CONSOLE_TI_REPO } else { 'cslemes/consinco-apps-releases' }),
   [string]$Dir = (Join-Path $env:LOCALAPPDATA 'Programs\ConsoleTI'),
   [string]$Version = $env:CONSOLE_TI_VERSION,
-  [switch]$Desktop,
+  [switch]$Desktop,   # aceito por compatibilidade: o atalho ja e o padrao
+  [switch]$NoDesktop,
   [switch]$Uninstall
 )
 $ErrorActionPreference = 'Stop'
@@ -129,7 +130,7 @@ function New-Shortcut([string]$path) {
   $s.Save()
 }
 New-Shortcut $menu
-if ($Desktop) { New-Shortcut $desk }
+if (-not $NoDesktop) { New-Shortcut $desk }
 
 Write-Host "Console TI $($rel.tag_name) instalado em $Dir (atalho no Menu Iniciar)."
 Write-Host 'O .env do Monitor (MONITOR_API_*) nao e instalado: coloque-o ao lado do exe, so nesta maquina.'
