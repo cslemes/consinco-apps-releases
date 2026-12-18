@@ -47,20 +47,30 @@ function Find-Asset([string[]]$names) {
   return $null
 }
 
-# Baixa pelo endpoint da API; o redirecionamento (S3) e seguido SEM o token.
+# Sem token (repositorio publico): link direto do asset, que segue o redirecionamento sozinho.
+# Com token (repositorio privado): endpoint da API, seguindo o redirecionamento SEM o token.
+# Nao usar Invoke-WebRequest -MaximumRedirection 0: no PowerShell 5.1 o erro vem sem a resposta.
 function Get-Asset($asset, [string]$dest) {
-  $h = @{ Accept = 'application/octet-stream'; 'User-Agent' = 'console-ti-installer' }
-  if ($token) { $h.Authorization = "Bearer $token" }
-  $loc = $null
-  try {
-    Invoke-WebRequest -Uri "$api/releases/assets/$($asset.id)" -Headers $h -MaximumRedirection 0 -OutFile $dest -ErrorAction Stop | Out-Null
-  } catch {
-    $resp = $_.Exception.Response
-    if ($resp -and [int]$resp.StatusCode -in 301, 302, 303, 307, 308) {
-      $loc = if ($resp.Headers.Location) { $resp.Headers.Location.ToString() } else { $resp.Headers['Location'] }
-    } else { throw }
+  if (-not $token) {
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $dest -UseBasicParsing
+    return
   }
-  if ($loc) { Invoke-WebRequest -Uri $loc -OutFile $dest -UseBasicParsing }
+  $req = [Net.HttpWebRequest]::Create("$api/releases/assets/$($asset.id)")
+  $req.AllowAutoRedirect = $false
+  $req.Accept = 'application/octet-stream'
+  $req.UserAgent = 'console-ti-installer'
+  $req.Headers.Add('Authorization', "Bearer $token")
+  # .NET Framework devolve o 302 como resposta; .NET (PowerShell 7) lanca excecao com a resposta.
+  try { $resp = $req.GetResponse() }
+  catch {
+    $resp = $_.Exception.InnerException.Response
+    if (-not $resp) { throw }
+  }
+  try {
+    $loc = $resp.Headers['Location']
+    if (-not $loc) { throw "Falha ao baixar $($asset.name): HTTP $([int]$resp.StatusCode)." }
+  } finally { $resp.Close() }
+  Invoke-WebRequest -Uri $loc -OutFile $dest -UseBasicParsing
 }
 
 function Test-Sha([string]$file, $shaAsset, [string]$label) {
